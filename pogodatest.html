@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Погода и скорость</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .card { background: white; padding: 2rem; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; max-width: 420px; width: 100%; }
+        h1 { margin: 0; color: #333; }
+        #city-name { color: #666; margin-bottom: 20px; font-size: 1.1rem; }
+        
+        .temp { font-size: 3.5rem; font-weight: 700; color: #2c3e50; line-height: 1; margin: 15px 0; }
+        .desc { text-transform: capitalize; color: #555; margin-bottom: 10px; font-weight: 500; }
+        img#icon { width: 80px; filter: drop-shadow(0 4px 4px rgba(0,0,0,0.2)); margin-bottom: 15px; }
+
+        .stats-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+            margin-bottom: 25px; border-top: 1px solid #eee; padding-top: 15px;
+        }
+        .stat-item strong { display: block; font-size: 1.1rem; color: #2c3e50; }
+        .stat-item span { font-size: 0.8rem; color: #95a5a6; }
+
+        /* Стили для спиннера (крутится вместо текста) */
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+            display: none; /* Скрыт по умолчанию */
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Блок рекомендации */
+        .rec-box { margin: 20px 0; padding: 15px; border-radius: 12px; border: 2px solid transparent; }
+        .rec-safe { background: #e8f5e9; border-color: #4caf50; color: #2e7d32; }
+        .rec-caution { background: #fff3e0; border-color: #fbc02d; color: #f57f17; }
+        .rec-danger { background: #ffebee; border-color: #f44336; color: #c62828; }
+        .speed-big { font-size: 2.2rem; font-weight: bold; display: inline-block; }
+
+        input { padding: 12px; width: 65%; border: 1px solid #ddd; border-radius: 8px; outline: none; }
+        button { padding: 12px 20px; background: #3498db; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #2980b9; }
+
+        #error-msg { color: red; margin-top: 15px; font-weight: bold; display: none; text-align: left; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1 id="city-name">Москва</h1>
+        
+        <!-- Спиннер будет появляться только при поиске нового города -->
+        <div class="spinner" id="spinner"></div>
+        
+        <div id="weather-data" style="display: none;">
+            <img id="icon" src="" alt="icon">
+            <div class="temp"><span id="temp">--</span>°C</div>
+            <p class="desc" id="desc">--</p>
+            
+            <div class="stats-grid">
+                <div class="stat-item"><strong id="humidity">--</strong><span>Влажность</span></div>
+                <div class="stat-item"><strong id="wind">--</strong><span>Ветер</span></div>
+            </div>
+
+            <div id="recommendation" class="rec-box"></div>
+        </div>
+
+        <input type="text" id="city-input" placeholder="Город (напр. London)">
+        <button onclick="getWeather()">Найти</button>
+
+        <div id="error-msg"></div>
+    </div>
+
+    <script>
+        // !!! ВСТАВЬ СЮДА СВОЙ API КЛЮЧ !!!
+        const API_KEY = '07ac4b616f95040587c34f9a3c318d5e'; 
+        const defaultCity = 'Moscow';
+
+        function getRecommendation(data) {
+            const windKmh = data.wind.speed * 3.6;
+            const temp = data.main.temp;
+            const weather = data.weather[0].main;
+
+            let statusClass = 'rec-safe';
+            let speed = 20;
+            let advice = "Идеальные условия.";
+            let title = "Безопасно";
+
+            if (weather === 'Rain' || weather === 'Drizzle') {
+                statusClass = 'rec-caution';
+                speed = 10;
+                advice = "Дождь! Дорога скользкая. Держите низкую скорость.";
+                title = "Осторожно: дождь";
+            } else if (weather === 'Snow' || weather === 'Thunderstorm') {
+                statusClass = 'rec-danger';
+                speed = 5;
+                advice = "Снег или гроза! Лучше не выезжать.";
+                title = "Опасно: стихия";
+            } else if (windKmh > 30) {
+                statusClass = 'rec-danger';
+                speed = 8;
+                advice = `Сильный ветер (${Math.round(windKmh)} км/ч). Риск сноса!`;
+                title = "Штормовое предупреждение";
+            } else if (temp < -15) {
+                statusClass = 'rec-caution';
+                speed = 15;
+                advice = "Сильный мороз. Тормоза работают хуже.";
+                title = "Внимание: мороз";
+            }
+
+            return { statusClass, speed, advice, title };
+        }
+
+        async function getWeather(city = defaultCity) {
+            const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&units=metric&lang=ru&appid=${API_KEY}`;
+            
+            const errorDiv = document.getElementById('error-msg');
+            const dataDiv = document.getElementById('weather-data');
+            const recDiv = document.getElementById('recommendation');
+            const spinner = document.getElementById('spinner');
+
+            // Если город по умолчанию - не показываем спиннер, просто грузим
+            if (city === defaultCity) {
+                spinner.style.display = 'none';
+            } else {
+                // Если пользователь ищет город - показываем спиннер
+                dataDiv.style.display = 'none';
+                recDiv.innerHTML = '';
+                errorDiv.style.display = 'none';
+                spinner.style.display = 'block';
+            }
+
+            try {
+                const response = await fetch(url);
+
+                if (!response.ok) {
+                    spinner.style.display = 'none';
+                    if (response.status === 401) {
+                        throw new Error("Ошибка ключа API. Проверьте строку const API_KEY.");
+                    }
+                    if (response.status === 404) {
+                        throw new Error("Город не найден.");
+                    }
+                    throw new Error(`Ошибка API: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                document.getElementById('city-name').innerText = `${data.name}, ${data.sys.country}`;
+                document.getElementById('temp').innerText = Math.round(data.main.temp);
+                document.getElementById('desc').innerText = data.weather[0].description;
+                document.getElementById('icon').src = `https://openweathermap.org/img/wn/${data.weather[0].icon}@2x.png`;
+                document.getElementById('humidity').innerText = data.main.humidity;
+                document.getElementById('wind').innerText = data.wind.speed;
+
+                const rec = getRecommendation(data);
+                recDiv.className = `rec-box ${rec.statusClass}`;
+                recDiv.innerHTML = `
+                    <strong>${rec.title}</strong><br>
+                    Рекомендуемая скорость: <span class="speed-big">${rec.speed}</span> км/ч<br>
+                    ${rec.advice}
+                `;
+
+                spinner.style.display = 'none';
+                dataDiv.style.display = 'block';
+
+            } catch (err) {
+                console.error(err);
+                spinner.style.display = 'none';
+                errorDiv.innerText = err.message;
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        // Первый запуск при загрузке страницы (сразу Москва, без спиннера)
+        getWeather();
+    </script>
+</body>
+</html>
